@@ -154,10 +154,13 @@ class ColumnMappingFunction(Generic[R]):
     """
     Object to map an operation over columns of a movie to avoid running out of memory
     Construct with the kernel function which takes pixels x time matrices and returns anything.
+    - lazy: If true, calling returns an iterator to perform operations as it is iterated.
+        If false, collects into a list (useful e.g. when the output is None)
     """
 
-    def __init__(self, kernel: Callable[..., R]):
+    def __init__(self, kernel: Callable[..., R], lazy=True):
         self.kernel = kernel
+        self.lazy = lazy
 
     def _helper(self, args: tuple) -> R:
         movie_path: str = args[0]
@@ -247,7 +250,10 @@ class ColumnMappingFunction(Generic[R]):
         else:
             map_fn = dview.map_sync
 
-        return map_fn(self._helper, map_args)
+        it = map_fn(self._helper, map_args)
+        if not self.lazy:
+            it = list(it)
+        return it
 
 
 def _save_c_order_mmap_in_chunks_kernel(
@@ -283,7 +289,7 @@ def _save_c_order_mmap_in_chunks_kernel(
             )
 
 
-save_c_order_mmap_in_chunks = ColumnMappingFunction(_save_c_order_mmap_in_chunks_kernel)
+save_c_order_mmap_in_chunks = ColumnMappingFunction(_save_c_order_mmap_in_chunks_kernel, lazy=False)
 
 
 def save_c_order_mmap_parallel(
@@ -344,7 +350,7 @@ def _make_chunk_projections_kernel(
     raise NotImplementedError(f"Projection type '{proj_type}' not implemented")
 
 
-make_chunk_projections = ColumnMappingFunction(_make_chunk_projections_kernel)
+make_chunk_projections = ColumnMappingFunction(_make_chunk_projections_kernel, lazy=True)
 
 
 def make_projection_parallel(
